@@ -66,6 +66,8 @@ void destroy_module(OutputModule * module)
 	g_free(module->debugfilename);
 	g_free(module->progdir);
 	g_free(module->configdir);
+	if (module->last_settings_sent != NULL)
+		g_string_free(module->last_settings_sent, TRUE);
 	g_free(module);
 }
 
@@ -376,6 +378,7 @@ OutputModule *load_output_module(const char *mod_name, const char *mod_prog,
 	module->reading_message = FALSE;
 	module->reading_events = FALSE;
 	module->waiting_for_reply = FALSE;
+	module->last_settings_sent = NULL;
 
 	if (module->progdir) {
 		module->filename = (char *)spd_get_path(mod_prog, module->progdir);

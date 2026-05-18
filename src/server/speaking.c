@@ -251,18 +251,33 @@ void *speak(void *data)
 
 		if (message->settings.type == SPD_MSGTYPE_TEXT ||
 		    message->settings.type == SPD_MSGTYPE_CHAR) {
-			gchar *normalized = g_utf8_normalize(message->buf, -1,
-					G_NORMALIZE_ALL_COMPOSE);
-			if (!normalized) {
-				MSG(2, "Error: Not UTF-8 valid");
-				pthread_mutex_unlock(&element_free_mutex);
-				continue;
+			/* Fast path: pure ASCII never needs Unicode normalization,
+			 * because every ASCII byte is already a fully-composed
+			 * single-codepoint UTF-8 sequence. Skipping the GLib
+			 * normalize pass is a meaningful win for short key-echo
+			 * utterances where it would otherwise dominate cost. */
+			const unsigned char *p;
+			int is_ascii = 1;
+			for (p = (const unsigned char *) message->buf; *p; p++) {
+				if (*p & 0x80) {
+					is_ascii = 0;
+					break;
+				}
 			}
-			if (strcmp(message->buf, normalized)) {
-				MSG(5, "text: Normalized '%s' to '%s'", message->buf, normalized);
+			if (!is_ascii) {
+				gchar *normalized = g_utf8_normalize(message->buf, -1,
+						G_NORMALIZE_ALL_COMPOSE);
+				if (!normalized) {
+					MSG(2, "Error: Not UTF-8 valid");
+					pthread_mutex_unlock(&element_free_mutex);
+					continue;
+				}
+				if (strcmp(message->buf, normalized)) {
+					MSG(5, "text: Normalized '%s' to '%s'", message->buf, normalized);
+				}
+				g_free(message->buf);
+				message->buf = normalized;
 			}
-			g_free(message->buf);
-			message->buf = normalized;
 			insert_symbols(message, punct_missing);
 		}
 

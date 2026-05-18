@@ -1496,12 +1496,43 @@ void insert_symbols(TSpeechDMessage *msg, int punct_missing)
 	gchar *processed;
 	SymLvl level = SYMLVL_NONE;
 	SymLvl support_level = msg->settings.symbols_preprocessing;
-	char *locale = strdup(msg->settings.msg_settings.voice.language), *dash;
+	char *locale, *dash;
 
 	if (punct_missing && support_level < SYMLVL_ALL)
 		/* The user preferred to let some modules handle some punctuation,
 		 * but this module doesn't support it, so force handling it ourself. */
 		support_level = SYMLVL_ALL;
+
+	/* Fast path: for non-CHAR plain-text messages that contain only
+	 * alphanumerics and spaces (ASCII), no NVDA-style symbol rule will
+	 * match -- those rules target punctuation/symbols, not letters or
+	 * digits. We can skip the PCRE pipeline entirely. This is the
+	 * common shape of Orca word-echo and verbose-mode role announcements
+	 * ("button", "list item", "heading two"), where insert_symbols would
+	 * otherwise dominate per-utterance cost. SSML mode is excluded
+	 * because angle brackets and entities aren't covered by the
+	 * letters-and-digits test. */
+	if (msg->settings.type == SPD_MSGTYPE_TEXT
+	    && msg->settings.ssml_mode != SPD_DATA_SSML
+	    && msg->buf != NULL) {
+		const unsigned char *p;
+		int simple = 1;
+		for (p = (const unsigned char *) msg->buf; *p; p++) {
+			unsigned char c = *p;
+			if (c & 0x80) { simple = 0; break; }
+			if (!((c >= 'a' && c <= 'z')
+			      || (c >= 'A' && c <= 'Z')
+			      || (c >= '0' && c <= '9')
+			      || c == ' ')) {
+				simple = 0;
+				break;
+			}
+		}
+		if (simple)
+			return;
+	}
+
+	locale = strdup(msg->settings.msg_settings.voice.language);
 
 	switch (msg->settings.msg_settings.punctuation_mode) {
 	case SPD_PUNCT_ALL: level = SYMLVL_ALL; break;

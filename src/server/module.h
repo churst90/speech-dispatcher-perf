@@ -50,6 +50,11 @@ typedef struct {
 	gboolean reading_message;
 	gboolean reading_events;
 	gboolean waiting_for_reply;
+	/* Cache of the last SET payload sent to this module. When the next
+	 * output_send_settings() would send a byte-identical payload, we skip
+	 * the SET round-trip entirely. Reset to NULL after module (re)load.
+	 * Mutated only under output_layer_mutex. */
+	GString *last_settings_sent;
 } OutputModule;
 #define AUDIOID_TOOPEN ((AudioID*) (-1))
 

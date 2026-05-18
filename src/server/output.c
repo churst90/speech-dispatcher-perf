@@ -729,11 +729,28 @@ int output_send_settings(TSpeechDMessage * msg, OutputModule * output)
 		g_string_append_printf(set_str, "synthesis_voice=NULL\n");
 	}
 
+	/* If the payload is byte-identical to the last SET we sent to this
+	 * module, the module's parameters are already in the desired state.
+	 * Skip the round-trip; this is the common case for burst key-echo. */
+	if (output->last_settings_sent != NULL
+	    && output->last_settings_sent->len == set_str->len
+	    && memcmp(output->last_settings_sent->str, set_str->str,
+		      set_str->len) == 0) {
+		MSG2(5, "output_module",
+		     "SET payload unchanged, skipping round-trip (%zu bytes)",
+		     (size_t) set_str->len);
+		g_string_free(set_str, 1);
+		return 0;
+	}
+
 	SEND_CMD_N("SET");
 	SEND_DATA_N(set_str->str);
 	SEND_CMD_N(".");
 
-	g_string_free(set_str, 1);
+	/* Replace the cache with the just-sent payload. */
+	if (output->last_settings_sent != NULL)
+		g_string_free(output->last_settings_sent, TRUE);
+	output->last_settings_sent = set_str;
 
 	return 0;
 }
